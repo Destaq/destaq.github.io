@@ -18,7 +18,7 @@
     ["hongkong", "Hong Kong", 114.1694, 22.3193, "studied abroad"],
     ["sunnyvale", "Sunnyvale", -122.0363, 37.3688, "interned"],
     ["seattle", "Seattle", -122.3321, 47.6062, "interned"],
-    ["costarica", "Costa Rica", -84.2, 10, "last trip"],
+    ["neworleans", "New Orleans", -90.0715, 29.9511, "last trip"],
     ["mexicocity", "Mexico City", -99.1332, 19.4326, "favorite place"],
   ];
   // also visited: name lon lat
@@ -30,7 +30,9 @@
     "Amsterdam 4.9041 52.3676|Rome 12.4964 41.9028|Lisbon -9.1393 38.7223|Geneva 6.1432 46.2044|" +
     "Warsaw 21.0122 52.2297|Bratislava 17.1077 48.1486|High Tatras 20.13 49.17|Split 16.4402 43.5081|" +
     "Málaga -4.4214 36.7213|Milan 9.1900 45.4642|Marrakech -7.9811 31.6295|Doha 51.5310 25.2854|" +
-    "Hanoi 105.8342 21.0278|Macau 113.5439 22.1987|Manila 120.9842 14.5995|Cebu 123.8854 10.3157";
+    "Hanoi 105.8342 21.0278|Macau 113.5439 22.1987|Manila 120.9842 14.5995|Cebu 123.8854 10.3157|" +
+    "Costa Rica -84.2000 10.0000|Belize City -88.1962 17.5046|Roatán -86.5340 16.3240|Cozumel -86.9496 20.5083|" +
+    "Costa Maya -87.7095 18.7130";
   const DEFAULT_ROUTE = "losangeles prague ithaca hongkong sunnyvale seattle ithaca";
 
   const D = Math.PI / 180, TAU = Math.PI * 2;
