@@ -36,7 +36,9 @@ code { font: .86em/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; backgr
 /* links */
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 1px; text-underline-offset: .18em; transition: color .15s; }
 a:hover, a:focus-visible { color: var(--red); text-decoration-thickness: 2px; }
-main a[href^="http"]:not(.ic)::after { content: "\202F\2197\FE0E"; font: .78em/1 system-ui, sans-serif; color: var(--red); }
+/* easter egg: "maps" links to maps.simonilincev.com; only the cursor gives it away */
+a.egg, a.egg:hover, a.egg:focus-visible { color: inherit; text-decoration: none; cursor: pointer; }
+main a[href^="http"]:not(.ic):not(.egg)::after { content: "\202F\2197\FE0E"; font: .78em/1 system-ui, sans-serif; color: var(--red); }
 :focus-visible { outline: 2px solid var(--red); outline-offset: 2px; border-radius: 2px; }
 .skip { position: absolute; left: 12px; top: -60px; z-index: 100; background: var(--ink); color: var(--paper); padding: 10px 14px; text-decoration: none; }
 .skip:focus { top: 8px; color: var(--paper); }
