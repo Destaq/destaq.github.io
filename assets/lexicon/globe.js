@@ -60,7 +60,8 @@
   // the trip round the world (where.js): where Simon is now and the stop he last left join the story places,
   // the last trip they replace steps down to the places also visited, and every stop reached is cleared
   const WH = window.LexWhere, NOW = WH ? WH.here() : null, LAST = WH ? WH.last() : null, BEEN = WH ? WH.been() : [];
-  const NOW_ID = NOW ? NOW.id : null, DOWN = [];
+  const NOW_ID = NOW ? NOW.id : null, DOWN = [], SIZE = {};
+  STORY.forEach((p) => { SIZE[p[0]] = 2; }); // the story places as written, before the trip changes the list
   if (LAST) {
     const k = STORY.findIndex((p) => p[4] === "last trip");
     DOWN.push(STORY[k]); STORY[k] = [LAST.id, LAST.name, LAST.lon, LAST.lat, "last trip"];
@@ -70,18 +71,24 @@
     if (p) p[4] += " · now"; else STORY.push([NOW.id, NOW.name, NOW.lon, NOW.lat, "now"]);
   }
 
+  // each place keeps one clearing whatever part it plays: the story places their wide one, the places also visited
+  // a smaller one, and a trip stop only its city and surroundings (about 150–250 km), so the fog never closes back in
+  // and a stop never clears a whole country. [reach in degrees, lobes, pixels]
+  const CLEAR = [[.7, 4, 72], [3.1, 4, 72], [6.2, 7, 144]];
+  const ALSO_ROWS = ALSO.split("|").map((s) => { const m = /^(.+) (-?[\d.]+) (-?[\d.]+)$/.exec(s); return [slug(m[1]), m[1], +m[2], +m[3]]; });
+  ALSO_ROWS.forEach((p) => { if (SIZE[p[0]] == null) SIZE[p[0]] = 1; });
+
   const PLACES = {}, ORDER = [], ALIAS = {};
-  // `wide` places get the larger clearing; it never shrinks once given, so the fog does not come back
-  function addPlace(id, name, lon, lat, role, story, wide) {
+  function addPlace(id, name, lon, lat, role, story) {
     if (PLACES[id]) return;
-    PLACES[id] = { id, name, lon, lat, role: role || "", story, wide: !!(story || wide) };
+    PLACES[id] = { id, name, lon, lat, role: role || "", story, size: SIZE[id] == null ? 0 : SIZE[id] };
     ORDER.push(id);
     ALIAS[name.toLowerCase().replace(/[^a-z]/g, "")] = id; // "mlaga": ids built by stripping non-letters
   }
   STORY.forEach((p) => addPlace(p[0], p[1], p[2], p[3], p[4], true));
-  DOWN.forEach((p) => addPlace(p[0], p[1], p[2], p[3], "", false, true));
-  ALSO.split("|").forEach((s) => { const m = /^(.+) (-?[\d.]+) (-?[\d.]+)$/.exec(s); addPlace(slug(m[1]), m[1], +m[2], +m[3], "", false); });
-  BEEN.forEach((s) => { addPlace(s.id, s.name, s.lon, s.lat, "", false); PLACES[s.id].wide = true; });
+  DOWN.forEach((p) => addPlace(p[0], p[1], p[2], p[3], "", false));
+  ALSO_ROWS.forEach((p) => addPlace(p[0], p[1], p[2], p[3], "", false));
+  BEEN.forEach((s) => addPlace(s.id, s.name, s.lon, s.lat, "", false));
   const NP = ORDER.length;
   const resolve = (id) => { if (PLACES[id]) return id; const k = slug(id); return PLACES[k] ? k : ALIAS[k] || ALIAS[String(id || "").toLowerCase().replace(/[^a-z]/g, "")] || null; };
 
@@ -109,14 +116,14 @@
       const p = PLACES[id], v = vec(p.lon, p.lat), r = rng(hash(id)), e = [-Math.sin(p.lon * D), Math.cos(p.lon * D), 0];
       pv.set(v, i * 3); tf.set(e, i * 7);
       tf.set([v[1] * e[2] - v[2] * e[1], v[2] * e[0] - v[0] * e[2], v[0] * e[1] - v[1] * e[0]], i * 7 + 3);
-      const n = p.wide ? 7 : 4, L = [0, 0, 1], a0 = r() * TAU;
+      const cl = CLEAR[p.size], n = cl[1], L = [0, 0, 1], a0 = r() * TAU;
       let m = 1;
       for (let k = 0; k < n; k++) {
         const a = a0 + (k / n) * TAU + (r() - .5) * 1.1, d = .45 + r() * .65, q = .42 + r() * .5;
         L.push(Math.cos(a) * d, Math.sin(a) * d, q); m = Math.max(m, d + q);
       }
-      tf[i * 7 + 6] = Math.sin((p.wide ? 6.2 : 3.1) * D) * m;
-      const S = p.wide ? 144 : 72, c = document.createElement("canvas"), x = c.getContext("2d"), u = S / 2 / m;
+      tf[i * 7 + 6] = Math.sin(cl[0] * D) * m;
+      const S = cl[2], c = document.createElement("canvas"), x = c.getContext("2d"), u = S / 2 / m;
       c.width = c.height = S;
       for (let k = 0; k < L.length; k += 3) x.drawImage(blob, S / 2 + (L[k] - L[k + 2]) * u, S / 2 - (L[k + 1] + L[k + 2]) * u, 2 * L[k + 2] * u, 2 * L[k + 2] * u);
       clr.push(c);
@@ -221,10 +228,12 @@
   function Globe(canvas) {
     const G = this, geo = getGeo();
     const ctx = canvas.getContext("2d"), fogC = document.createElement("canvas"), fctx = fogC.getContext("2d");
-    const scr = new Float32Array(NP * 3), E = [0, 0, 0], N = [0, 0, 0], V = [0, 0, 0], tmp = [0, 0, 0], taken = [];
-    let W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1, col = null, stip = null, seaG = null, shadeG = null;
+    const scr = new Float32Array(NP * 3), vz = new Float32Array(NP), E = [0, 0, 0], N = [0, 0, 0], V = [0, 0, 0], tmp = [0, 0, 0], taken = [];
+    // R0 is the globe as laid out; R = R0 · zoom is the sphere drawn, seen through a lens of radius R0
+    let W = 0, H = 0, R = 0, R0 = 0, zoom = 1, gR = -1, cx = 0, cy = 0, dpr = 1, col = null, stip = null, seaG = null, shadeG = null;
     let lon0 = -58 * D, lat0 = 46 * D;
-    let raf = 0, visible = true, ease = null, spin = null, routeAnim = null, drag = null;
+    let raf = 0, visible = true, ease = null, spin = null, routeAnim = null, zoomAnim = null, drag = null, pinch = null;
+    const pts = new Map(); // pointers down, for the pinch
     G.canvas = canvas; G.active = -1; G.hover = -1; G.sub = ""; G.routeT = 1; G.onPick = null; G.dirty = true;
 
     // the route as one polyline of unit vectors, about 1.2° apart
@@ -253,7 +262,7 @@
       if (w === W && h === H && d === dpr && col) return;
       W = w; H = h; dpr = d;
       canvas.width = fogC.width = Math.round(W * dpr); canvas.height = fogC.height = Math.round(H * dpr);
-      R = Math.min(W, H) / 2 - 1.5; cx = W / 2; cy = H / 2;
+      R0 = Math.min(W, H) / 2 - 1.5; R = R0 * zoom; cx = W / 2; cy = H / 2;
       G.theme(true);
     };
     G.theme = (force) => {
@@ -264,12 +273,17 @@
       const st = stippleTile(col.stipple, dpr);
       stip = fctx.createPattern(st.t, "repeat");
       if (stip && stip.setTransform) stip.setTransform(new DOMMatrix().scale(.7 / st.k)); // a fine grain, to suit a small globe
+      grads();
+      G.draw();
+    };
+    // the sea's light and the shade towards the limb follow the sphere's radius, so they are rebuilt as it zooms
+    function grads() {
+      gR = R;
       seaG = ctx.createRadialGradient(cx - R * .3, cy - R * .36, R * .05, cx, cy, R);
       seaG.addColorStop(0, col.sea0); seaG.addColorStop(1, col.sea1);
       shadeG = ctx.createRadialGradient(cx, cy, R * .62, cx, cy, R);
       shadeG.addColorStop(0, col.shade0); shadeG.addColorStop(1, col.shade);
-      G.draw();
-    };
+    }
 
     // land, clipped to the visible hemisphere and rejoined along the limb
     function addPoly(path, poly) {
@@ -342,13 +356,17 @@
       G.dirty = false;
       if (!W || !col) return;
       basis();
+      if (gR !== R) grads();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       ctx.lineJoin = "bevel"; ctx.lineCap = "round"; // thin lines: bevels cost far less than round joins and look the same
-      const pv = geo.pv;
+      const pv = geo.pv, lens = (R0 + 1) * (R0 + 1);
       for (let i = 0; i < NP; i++) {
-        const a = pv[3 * i], b = pv[3 * i + 1], c = pv[3 * i + 2];
-        scr[3 * i] = cx + R * (a * E[0] + b * E[1] + c * E[2]); scr[3 * i + 1] = cy - R * (a * N[0] + b * N[1] + c * N[2]); scr[3 * i + 2] = a * V[0] + b * V[1] + c * V[2];
+        const a = pv[3 * i], b = pv[3 * i + 1], c = pv[3 * i + 2], x = cx + R * (a * E[0] + b * E[1] + c * E[2]), y = cy - R * (a * N[0] + b * N[1] + c * N[2]);
+        scr[3 * i] = x; scr[3 * i + 1] = y; vz[i] = a * V[0] + b * V[1] + c * V[2];
+        scr[3 * i + 2] = (x - cx) * (x - cx) + (y - cy) * (y - cy) > lens ? -1 : vz[i]; // outside the lens: not shown
       }
+      // zoomed in, the sphere is bigger than the globe's place on the page: everything on it is seen through a round lens
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R0 + 1, 0, TAU); ctx.clip();
       // sea and graticule
       ctx.fillStyle = seaG; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
       ctx.strokeStyle = col.grat; ctx.lineWidth = .5; ctx.beginPath();
@@ -372,7 +390,7 @@
         fctx.globalCompositeOperation = "destination-out"; fctx.imageSmoothingEnabled = false;
         const T = geo.tf, k = R * dpr * 1.45 * (pass ? 1.12 : 1.3);
         for (let i = 0; i < NP; i++) {
-          if (scr[3 * i + 2] < .04) continue;
+          if (vz[i] < .04) continue;
           const j = i * 7, h = T[j + 6] * k; // the patch lies on the sphere, so it foreshortens with it
           fctx.setTransform((T[j] * E[0] + T[j + 1] * E[1] + T[j + 2] * E[2]) * h, -(T[j] * N[0] + T[j + 1] * N[1] + T[j + 2] * N[2]) * h,
             -(T[j + 3] * E[0] + T[j + 4] * E[1] + T[j + 5] * E[2]) * h, (T[j + 3] * N[0] + T[j + 4] * N[1] + T[j + 5] * N[2]) * h, scr[3 * i] * dpr, scr[3 * i + 1] * dpr);
@@ -383,13 +401,15 @@
       ctx.restore();
       // the roundness of the thing, and its edge
       ctx.fillStyle = shadeG; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
-      ctx.strokeStyle = col.limb; ctx.lineWidth = .9; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.stroke();
       // the route
       if (route.length) {
         const upto = G.routeT * (route.length / 3 - 1);
         ctx.beginPath(); polyline(route, upto);
         ctx.strokeStyle = col.red; ctx.lineWidth = 1.15; ctx.stroke();
       }
+      ctx.restore();
+      // the limb, or once zoomed in, the rim of the lens
+      ctx.strokeStyle = col.limb; ctx.lineWidth = .9; ctx.beginPath(); ctx.arc(cx, cy, Math.min(R, R0), 0, TAU); ctx.stroke();
       // places
       const disc = (i, r) => { ctx.beginPath(); ctx.arc(scr[3 * i], scr[3 * i + 1], r, 0, TAU); };
       for (let i = NS; i < NP; i++) { // also visited: small ink dots
@@ -476,6 +496,12 @@
         spin.vx *= k; spin.vy *= k;
         if (Math.abs(spin.vx) + Math.abs(spin.vy) > .025) more = true; else spin = null;
       }
+      if (zoomAnim) {
+        if (!zoomAnim.t0) zoomAnim.t0 = now;
+        const t = clamp((now - zoomAnim.t0) / zoomAnim.dur, 0, 1);
+        setZoom(zoomAnim.a * Math.pow(zoomAnim.b / zoomAnim.a, easeIO(t)));
+        if (t < 1) more = true; else zoomAnim = null;
+      }
       if (routeAnim) {
         if (!routeAnim.t0) routeAnim.t0 = now;
         const t = clamp((now - routeAnim.t0 - routeAnim.delay) / routeAnim.dur, 0, 1);
@@ -488,6 +514,7 @@
     function settle() { // nobody is looking: finish at once and wait
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (ease) { setVec(ease.b); ease = null; }
+      if (zoomAnim) { setZoom(zoomAnim.b); zoomAnim = null; }
       if (routeAnim) { routeAnim = null; G.routeT = 1; }
       spin = null; G.dirty = true;
     }
@@ -496,16 +523,54 @@
     G.settle = settle;
     G.view = () => [lon0 / D, lat0 / D];
     G.setView = (lon, lat) => { ease = spin = null; lon0 = lon * D; lat0 = lat * D; G.invalidate(); };
-    // ease to a unit vector along the great circle; dur in ms (optional)
-    G.rotateTo = (v, dur) => {
-      spin = null;
-      if (reduce.matches || !visible || document.hidden || !W) { ease = null; setVec(v); G.invalidate(); return; }
+    /* zoom, by pinch, ctrl/⌘ + wheel or a double click/tap: 1 is the whole globe, ZMAX a city and the country round it */
+    const ZMAX = 10;
+    function setZoom(z) {
+      zoom = clamp(z, 1, ZMAX); R = R0 * zoom;
+      canvas.style.touchAction = zoom > 1.001 ? "none" : "pan-y"; // zoomed in, a finger drags the globe every way
+    }
+    G.zoom = () => zoom;
+    // straight to zoom z, keeping the point under (x, y) where it is (or zooming on the middle)
+    G.zoomAt = (z, x, y) => {
+      z = clamp(z, 1, ZMAX);
+      ease = spin = zoomAnim = null;
+      if (Math.abs(z - zoom) < 1e-4 || !W) return;
       basis();
-      const om = Math.acos(clamp(dot(V, v), -1, 1));
+      const px = (x - cx) / R, py = (cy - y) / R, r2 = px * px + py * py;
+      if (r2 > 1e-8 && r2 < 1) { // turn the middle towards (or away from) that point along the great circle
+        const pz = Math.sqrt(1 - r2), P = [px * E[0] + py * N[0] + pz * V[0], px * E[1] + py * N[1] + pz * V[1], px * E[2] + py * N[2] + pz * V[2]];
+        const th = Math.acos(clamp(pz, -1, 1)), th1 = Math.asin(clamp(Math.sqrt(r2) * R / (R0 * z), 0, 1));
+        setVec(slerp(V.slice(), P, 1 - th1 / th, tmp));
+      }
+      setZoom(z); G.invalidate();
+    };
+    // ease to zoom z on the middle; at once for readers who prefer reduced motion
+    G.zoomTo = (z, dur) => {
+      z = clamp(z, 1, ZMAX); spin = null;
+      if (reduce.matches || !visible || document.hidden || !W) { zoomAnim = null; setZoom(z); G.invalidate(); return; }
+      if (Math.abs(z - zoom) < 1e-4) return;
+      zoomAnim = { a: zoom, b: z, t0: 0, dur: dur || 280 }; request();
+    };
+    // ease to a unit vector along the great circle, and to zoom z if given; dur in ms (optional)
+    G.rotateTo = (v, dur, z) => {
+      spin = null;
+      if (reduce.matches || !visible || document.hidden || !W) { ease = zoomAnim = null; setVec(v); if (z != null) setZoom(z); G.invalidate(); return; }
+      basis();
+      const om = Math.acos(clamp(dot(V, v), -1, 1)), d = dur || clamp(640 + om * 320, 640, 1300);
+      if (z != null && Math.abs(clamp(z, 1, ZMAX) - zoom) > 1e-4) { zoomAnim = { a: zoom, b: clamp(z, 1, ZMAX), t0: 0, dur: d }; request(); }
       if (om < .003) { if (!ease) return; }
-      ease = { a: V.slice(), b: v, t0: 0, dur: dur || clamp(640 + om * 320, 640, 1300), f: ease ? easeO : easeIO };
+      ease = { a: V.slice(), b: v, t0: 0, dur: d, f: ease ? easeO : easeIO };
       request();
     };
+    // a double click or double tap: a step closer, with that point turned to the middle; from the closest, back home
+    function closer(x, y) {
+      if (zoom >= ZMAX - .001) { if (G.onHome) G.onHome(G); return; }
+      basis();
+      const px = (x - cx) / R, py = (cy - y) / R, r2 = px * px + py * py, z = zoom * 2;
+      if (!(r2 < 1)) { G.zoomTo(z); return; }
+      const pz = Math.sqrt(1 - r2);
+      G.rotateTo([px * E[0] + py * N[0] + pz * V[0], px * E[1] + py * N[1] + pz * V[1], px * E[2] + py * N[2] + pz * V[2]], 520, z);
+    }
     G.playRoute = (dur, delay) => {
       if (reduce.matches || !visible || !route.length) { G.routeT = 1; G.invalidate(); return; }
       G.routeT = 0; routeAnim = { t0: 0, dur: dur || 2600, delay: delay || 0 }; request();
@@ -528,14 +593,29 @@
       G.hover = i; canvas.style.cursor = drag && drag.moved ? "grabbing" : i >= 0 ? "pointer" : "grab";
       G.invalidate();
     }
+    let lastTap = null;
+    const local = (x, y) => { const b = canvas.getBoundingClientRect(); return [(x - b.left) * (W / (b.width || W)), (y - b.top) * (H / (b.height || H))]; };
+    const spread = () => { const a = Array.from(pts.values()); return [Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1, (a[0].x + a[1].x) / 2, (a[0].y + a[1].y) / 2]; };
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button || !W) return;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp, vx: 0, vy: 0, moved: false };
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      if (pts.size > 1) { // a second finger: pinch to zoom, and no drag until every finger is up
+        drag = null; spin = ease = zoomAnim = null; G.hover = -1;
+        if (pts.size === 2) pinch = { d: spread()[0], z: zoom };
+        return;
+      }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: e.timeStamp, vx: 0, vy: 0, moved: false };
       if (e.pointerType === "mouse") e.preventDefault();
       if (spin) spin = null;
     });
     canvas.addEventListener("pointermove", (e) => {
+      const pt = pts.get(e.pointerId);
+      if (pt) { pt.x = e.clientX; pt.y = e.clientY; }
+      if (pinch) {
+        if (pt && pts.size === 2) { const s = spread(), q = local(s[1], s[2]); G.zoomAt(pinch.z * s[0] / pinch.d, q[0], q[1]); }
+        return;
+      }
       if (!drag || e.pointerId !== drag.id) { if (e.pointerType === "mouse" && !drag) setHover(hit(e, 9)); return; }
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!drag.moved) {
@@ -549,12 +629,17 @@
       G.invalidate();
     });
     const release = (e) => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = null;
       if (!drag || e.pointerId !== drag.id) return;
       const d = drag; drag = null;
       try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
       canvas.style.cursor = G.hover >= 0 ? "pointer" : "grab";
       if (e.type === "pointercancel") return;
-      if (!d.moved) { // a tap or click
+      if (!d.moved) { // a tap or click; the second of two in quick succession zooms
+        const q = local(e.clientX, e.clientY), t = lastTap;
+        lastTap = { t: e.timeStamp, x: q[0], y: q[1] };
+        if (t && e.timeStamp - t.t < 350 && Math.hypot(q[0] - t.x, q[1] - t.y) < (e.pointerType === "mouse" ? 8 : 28)) { lastTap = null; closer(q[0], q[1]); return; }
         const i = hit(e, e.pointerType === "mouse" ? 9 : 22);
         if (i >= 0) { if (e.pointerType !== "mouse") G.hover = i; if (G.onPick) G.onPick(ORDER[i], G); G.invalidate(); }
         else if (e.pointerType !== "mouse" && G.hover >= 0) setHover(-1);
@@ -566,14 +651,38 @@
     };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener("lostpointercapture", (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; });
     canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && !drag) setHover(-1); });
+    // ctrl or ⌘ with the wheel, or a trackpad pinch (which browsers send as ctrl + wheel); a plain wheel scrolls the page
+    let gz = 0;
+    canvas.addEventListener("wheel", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || !W) return;
+      e.preventDefault();
+      if (gz) return; // Safari is already sending the pinch as a gesture
+      const dy = clamp(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), -50, 50), q = local(e.clientX, e.clientY);
+      G.zoomAt(zoom * Math.exp(-dy * .01), q[0], q[1]);
+    }, { passive: false });
+    // Safari sends a trackpad pinch as gestures, and on a phone alongside the pointers (which do the work there)
+    canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); gz = zoom; });
+    canvas.addEventListener("gesturechange", (e) => {
+      e.preventDefault();
+      if (pts.size > 1 || !gz || !(e.scale > 0)) return;
+      const q = e.clientX != null ? local(e.clientX, e.clientY) : [cx, cy];
+      G.zoomAt(gz * e.scale, q[0], q[1]);
+    });
+    canvas.addEventListener("gestureend", (e) => { e.preventDefault(); gz = 0; });
+    canvas.addEventListener("dblclick", (e) => e.preventDefault()); // the taps above do the work
+    setZoom(1);
   }
 
   /* ---------------------------------------------------------------- the page */
   const instances = [];
   let loc = null, activeId = null;
-  // a slight tilt: the place sits a little above the middle, so the northern mid-latitudes read well
-  const viewFor = (p) => vec(p.lon, clamp(p.lat * .7 + 4, -55, 55));
+  // a slight tilt: the place sits a little above the middle, so the northern mid-latitudes read well;
+  // zoomed in, the tilt shrinks with the zoom, so the place stays in the lens
+  const viewFor = (p, z) => vec(p.lon, p.lat + (clamp(p.lat * .7 + 4, -55, 55) - p.lat) / (z || 1));
+  // named from the page, a trip stop is shown close enough to see its own clearing, any other place whole
+  const TRIP_ZOOM = 4;
   const LOC_VIEW = vec(-58, 47);
 
   function mark() {
@@ -584,13 +693,15 @@
     }
   }
   // name a place: the globe turns to it and labels it, with `sub` (or the place's own note) under the name
-  function setActive(id, sub) {
+  // tapped on the globe itself, it turns there at the zoom the reader chose
+  function setActive(id, sub, onGlobe) {
     id = resolve(id);
     if (!id || !loc) return false;
     if (id !== activeId) { activeId = id; mark(); }
     loc.active = ORDER.indexOf(id); loc.sub = sub || "";
     if (loc.hover !== loc.active) loc.hover = -1; // a tapped dot must not keep its label once another place is named
-    loc.rotateTo(viewFor(PLACES[id]));
+    const z = onGlobe ? loc.zoom() : PLACES[id].size ? 1 : TRIP_ZOOM;
+    loc.rotateTo(viewFor(PLACES[id], z), undefined, z);
     loc.invalidate();
     return true;
   }
@@ -599,7 +710,7 @@
     if (!activeId || !loc) return;
     activeId = null; mark();
     loc.active = -1; loc.hover = -1; loc.sub = "";
-    loc.rotateTo(LOC_VIEW);
+    loc.rotateTo(LOC_VIEW, undefined, 1);
     loc.invalidate();
   }
 
@@ -617,7 +728,8 @@
 
     instances.forEach((g) => {
       g.setView(Math.atan2(LOC_VIEW[1], LOC_VIEW[0]) / D, Math.asin(LOC_VIEW[2]) / D);
-      g.onPick = (id) => setActive(id);
+      g.onPick = (id) => setActive(id, "", true);
+      g.onHome = () => { if (activeId && g === loc) clear(); else g.rotateTo(LOC_VIEW, undefined, 1); };
       g.size();
       if ("ResizeObserver" in window) new ResizeObserver(() => g.size()).observe(g.canvas);
       // first sight: swing in once and draw the route
