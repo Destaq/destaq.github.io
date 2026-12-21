@@ -32,7 +32,8 @@
     "Málaga -4.4214 36.7213|Milan 9.1900 45.4642|Marrakech -7.9811 31.6295|Doha 51.5310 25.2854|" +
     "Hanoi 105.8342 21.0278|Macau 113.5439 22.1987|Manila 120.9842 14.5995|Cebu 123.8854 10.3157|" +
     "Costa Rica -84.2000 10.0000|Belize City -88.1962 17.5046|Roatán -86.5340 16.3240|Cozumel -86.9496 20.5083|" +
-    "Costa Maya -87.7095 18.7130";
+    "Costa Maya -87.7095 18.7130|Tucson -110.9747 32.2226|Portland -122.6765 45.5152|Berlin 13.4050 52.5200|" +
+    "Zürich 8.5417 47.3769|Ljubljana 14.5058 46.0569";
   // "now" stands for wherever Simon is (where.js), so the route always ends there
   const DEFAULT_ROUTE = "losangeles prague ithaca hongkong sunnyvale seattle now";
 
