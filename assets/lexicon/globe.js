@@ -33,7 +33,7 @@
     "Hanoi 105.8342 21.0278|Macau 113.5439 22.1987|Manila 120.9842 14.5995|Cebu 123.8854 10.3157|" +
     "Costa Rica -84.2000 10.0000|Belize City -88.1962 17.5046|Roatán -86.5340 16.3240|Cozumel -86.9496 20.5083|" +
     "Costa Maya -87.7095 18.7130|Tucson -110.9747 32.2226|Portland -122.6765 45.5152|Berlin 13.4050 52.5200|" +
-    "Zürich 8.5417 47.3769|Ljubljana 14.5058 46.0569";
+    "Zürich 8.5417 47.3769|Ljubljana 14.5058 46.0569|Brussels 4.3517 50.8503";
   // "now" stands for wherever Simon is (where.js), so the route always ends there
   const DEFAULT_ROUTE = "losangeles prague ithaca hongkong sunnyvale seattle now";
 
@@ -72,10 +72,10 @@
   }
 
   // one rule for every place, whatever part it plays (story, also visited, trip stop): the same clearing, a city and
-  // its surroundings. About 2° (some 225–260 km) is clear round the middle, and no lobe's last trace goes past about
-  // 410 km, so it shows as a pale halo on the whole globe and never as a whole country up close. Only its shape,
-  // seeded by the place's id, differs. REACH sizes one lobe in degrees, LOBES ring the middle one, CLR_PX is the patch.
-  const REACH = 1.3, LOBES = 6, CLR_PX = 144;
+  // the region round it. About 4° (some 430–500 km) is clear round the middle, and no lobe's last trace goes past
+  // about 790 km, so each place reads as a clear patch on the whole globe and as a city and its region up close.
+  // Only its shape, seeded by the place's id, differs. REACH sizes one lobe in degrees, LOBES ring the middle one, CLR_PX is the patch.
+  const REACH = 2.5, LOBES = 6, CLR_PX = 144;
 
   const PLACES = {}, ORDER = [], ALIAS = {};
   function addPlace(id, name, lon, lat, role, story) {
