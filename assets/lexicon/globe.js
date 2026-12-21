@@ -64,6 +64,8 @@
   }
   STORY.forEach((p) => addPlace(p[0], p[1], p[2], p[3], p[4], true));
   ALSO.split("|").forEach((s) => { const m = /^(.+) (-?[\d.]+) (-?[\d.]+)$/.exec(s); addPlace(slug(m[1]), m[1], +m[2], +m[3], "", false); });
+  // the trip round the world: each stop in where.js is cleared from the moment Simon gets there
+  if (window.LexWhere) window.LexWhere.been().forEach((s) => { const id = slug(s.name); if (!PLACES[id]) addPlace(id, s.name, s.lon, s.lat, "", false); });
   const NP = ORDER.length;
   const resolve = (id) => { if (PLACES[id]) return id; const k = slug(id); return PLACES[k] ? k : ALIAS[k] || ALIAS[String(id || "").toLowerCase().replace(/[^a-z]/g, "")] || null; };
 

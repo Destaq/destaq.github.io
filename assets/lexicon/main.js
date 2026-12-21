@@ -1,8 +1,7 @@
 /* LEXICON II. main.js (vanilla, deferred, no dependencies). The globe lives in globe.js.
  *
- * Where Simon is right now. Change this one object and the edition bar follows.
+ * Where Simon is right now comes from the dated schedule in where.js, which pages.js and the globe read too.
  */
-const HERE = { label: 'Ithaca, N.Y.', tz: 'America/New_York' };
 
 /* EASTER EGGS
  * 1. 盘龙. A hidden entry under P. Follow "cf. 盘龙" in Writing.
@@ -26,19 +25,26 @@ const HERE = { label: 'Ithaca, N.Y.', tz: 'America/New_York' };
 
   /* ------------------------------------------------------------ edition bar clock */
   (function clock() {
-    const d = $('#ed-date'), h = $('#ed-here'), l = $('#ed-here-l');
-    if (!d || !h) return;
-    if (l) l.textContent = HERE.label;
+    const d = $('#ed-date'), h = $('#ed-here'), l = $('#ed-here-l'), W = window.LexWhere;
+    if (!d || !h || !W) return;
     // the date reads in English until it is clicked, then in each language Simon speaks
     const LOC = [['en-US', 'en'], ['cs-CZ', 'cs'], ['zh-CN', 'zh-Hans'], ['es-ES', 'es']];
-    let li = 0, long, short, th;
+    let li = 0, tz, long, short, th;
     const mk = () => {
-      long = new Intl.DateTimeFormat(LOC[li][0], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: HERE.tz });
-      short = new Intl.DateTimeFormat(LOC[li][0], { weekday: 'short', month: 'short', day: 'numeric', timeZone: HERE.tz });
+      long = new Intl.DateTimeFormat(LOC[li][0], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: tz });
+      short = new Intl.DateTimeFormat(LOC[li][0], { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
+      th = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz });
     };
-    try { mk(); th = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: HERE.tz }); } catch (e) { return; }
+    // the place and its time zone follow the schedule, even on a page left open across an arrival
+    const place = (now) => {
+      const p = W.here(now);
+      if (l && l.textContent !== p.label) l.textContent = p.label;
+      if (p.tz !== tz) { tz = p.tz; mk(); }
+    };
+    try { place(W.now()); } catch (e) { return; }
     const tick = () => {
-      const now = new Date();
+      const now = W.now();
+      try { place(now); } catch (e) { /* keep the last zone that worked */ }
       d.textContent = (narrow.matches ? short : long).format(now);
       h.textContent = th.format(now);
       h.setAttribute('datetime', now.toISOString());
@@ -50,7 +56,7 @@ const HERE = { label: 'Ithaca, N.Y.', tz: 'America/New_York' };
       d.lang = LOC[li][1];
       tick();
     });
-    const arm = () => setTimeout(() => { tick(); arm(); }, 60000 - Date.now() % 60000 + 50);
+    const arm = () => setTimeout(() => { tick(); arm(); }, 60000 - W.now() % 60000 + 50);
     arm();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
     if (narrow.addEventListener) narrow.addEventListener('change', tick);
