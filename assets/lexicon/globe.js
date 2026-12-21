@@ -60,8 +60,7 @@
   // the trip round the world (where.js): where Simon is now and the stop he last left join the story places,
   // the last trip they replace steps down to the places also visited, and every stop reached is cleared
   const WH = window.LexWhere, NOW = WH ? WH.here() : null, LAST = WH ? WH.last() : null, BEEN = WH ? WH.been() : [];
-  const NOW_ID = NOW ? NOW.id : null, DOWN = [], SIZE = {};
-  STORY.forEach((p) => { SIZE[p[0]] = 2; }); // the story places as written, before the trip changes the list
+  const NOW_ID = NOW ? NOW.id : null, DOWN = [];
   if (LAST) {
     const k = STORY.findIndex((p) => p[4] === "last trip");
     DOWN.push(STORY[k]); STORY[k] = [LAST.id, LAST.name, LAST.lon, LAST.lat, "last trip"];
@@ -71,23 +70,22 @@
     if (p) p[4] += " · now"; else STORY.push([NOW.id, NOW.name, NOW.lon, NOW.lat, "now"]);
   }
 
-  // each place keeps one clearing whatever part it plays: the story places their wide one, the places also visited
-  // a smaller one, and a trip stop only its city and surroundings (about 150–250 km), so the fog never closes back in
-  // and a stop never clears a whole country. [reach in degrees, lobes, pixels]
-  const CLEAR = [[.7, 4, 72], [3.1, 4, 72], [6.2, 7, 144]];
-  const ALSO_ROWS = ALSO.split("|").map((s) => { const m = /^(.+) (-?[\d.]+) (-?[\d.]+)$/.exec(s); return [slug(m[1]), m[1], +m[2], +m[3]]; });
-  ALSO_ROWS.forEach((p) => { if (SIZE[p[0]] == null) SIZE[p[0]] = 1; });
+  // one rule for every place, whatever part it plays (story, also visited, trip stop): the same clearing, a city and
+  // its surroundings. About 2° (some 225–260 km) is clear round the middle, and no lobe's last trace goes past about
+  // 410 km, so it shows as a pale halo on the whole globe and never as a whole country up close. Only its shape,
+  // seeded by the place's id, differs. REACH sizes one lobe in degrees, LOBES ring the middle one, CLR_PX is the patch.
+  const REACH = 1.3, LOBES = 6, CLR_PX = 144;
 
   const PLACES = {}, ORDER = [], ALIAS = {};
   function addPlace(id, name, lon, lat, role, story) {
     if (PLACES[id]) return;
-    PLACES[id] = { id, name, lon, lat, role: role || "", story, size: SIZE[id] == null ? 0 : SIZE[id] };
+    PLACES[id] = { id, name, lon, lat, role: role || "", story };
     ORDER.push(id);
     ALIAS[name.toLowerCase().replace(/[^a-z]/g, "")] = id; // "mlaga": ids built by stripping non-letters
   }
   STORY.forEach((p) => addPlace(p[0], p[1], p[2], p[3], p[4], true));
   DOWN.forEach((p) => addPlace(p[0], p[1], p[2], p[3], "", false));
-  ALSO_ROWS.forEach((p) => addPlace(p[0], p[1], p[2], p[3], "", false));
+  ALSO.split("|").forEach((s) => { const m = /^(.+) (-?[\d.]+) (-?[\d.]+)$/.exec(s); addPlace(slug(m[1]), m[1], +m[2], +m[3], "", false); });
   BEEN.forEach((s) => addPlace(s.id, s.name, s.lon, s.lat, "", false));
   const NP = ORDER.length;
   const resolve = (id) => { if (PLACES[id]) return id; const k = slug(id); return PLACES[k] ? k : ALIAS[k] || ALIAS[String(id || "").toLowerCase().replace(/[^a-z]/g, "")] || null; };
@@ -110,20 +108,20 @@
     for (let lon = -180; lon < 180; lon += 30) { const l = []; for (let lat = -84; lat <= 84; lat += 3) l.push(vec(lon, lat)); run(l); }
     for (let lat = -60; lat <= 60; lat += 30) { const l = []; for (let lon = -180; lon <= 180; lon += 3) l.push(vec(lon, lat)); run(l); }
     // place vectors, each with its tangent frame (east, north) and the reach of its clearing;
-    // the clearing itself is a soft irregular patch of overlapping lobes, drawn once
+    // the clearing itself is a soft irregular patch of overlapping lobes kept close to the middle, drawn once
     const pv = new Float32Array(NP * 3), tf = new Float32Array(NP * 7), clr = [], blob = getBlob();
     ORDER.forEach((id, i) => {
       const p = PLACES[id], v = vec(p.lon, p.lat), r = rng(hash(id)), e = [-Math.sin(p.lon * D), Math.cos(p.lon * D), 0];
       pv.set(v, i * 3); tf.set(e, i * 7);
       tf.set([v[1] * e[2] - v[2] * e[1], v[2] * e[0] - v[0] * e[2], v[0] * e[1] - v[1] * e[0]], i * 7 + 3);
-      const cl = CLEAR[p.size], n = cl[1], L = [0, 0, 1], a0 = r() * TAU;
+      const n = LOBES, L = [0, 0, 1], a0 = r() * TAU;
       let m = 1;
       for (let k = 0; k < n; k++) {
-        const a = a0 + (k / n) * TAU + (r() - .5) * 1.1, d = .45 + r() * .65, q = .42 + r() * .5;
+        const a = a0 + (k / n) * TAU + (r() - .5) * 1.1, d = .3 + r() * .45, q = .5 + r() * .35;
         L.push(Math.cos(a) * d, Math.sin(a) * d, q); m = Math.max(m, d + q);
       }
-      tf[i * 7 + 6] = Math.sin(cl[0] * D) * m;
-      const S = cl[2], c = document.createElement("canvas"), x = c.getContext("2d"), u = S / 2 / m;
+      tf[i * 7 + 6] = Math.sin(REACH * D) * m;
+      const S = CLR_PX, c = document.createElement("canvas"), x = c.getContext("2d"), u = S / 2 / m;
       c.width = c.height = S;
       for (let k = 0; k < L.length; k += 3) x.drawImage(blob, S / 2 + (L[k] - L[k + 2]) * u, S / 2 - (L[k + 1] + L[k + 2]) * u, 2 * L[k + 2] * u, 2 * L[k + 2] * u);
       clr.push(c);
@@ -681,8 +679,8 @@
   // a slight tilt: the place sits a little above the middle, so the northern mid-latitudes read well;
   // zoomed in, the tilt shrinks with the zoom, so the place stays in the lens
   const viewFor = (p, z) => vec(p.lon, p.lat + (clamp(p.lat * .7 + 4, -55, 55) - p.lat) / (z || 1));
-  // named from the page, a trip stop is shown close enough to see its own clearing, any other place whole
-  const TRIP_ZOOM = 4;
+  // named from the page, every place is shown the same way: close enough to see its own clearing and the land round it
+  const PLACE_ZOOM = 3;
   const LOC_VIEW = vec(-58, 47);
 
   function mark() {
@@ -700,7 +698,7 @@
     if (id !== activeId) { activeId = id; mark(); }
     loc.active = ORDER.indexOf(id); loc.sub = sub || "";
     if (loc.hover !== loc.active) loc.hover = -1; // a tapped dot must not keep its label once another place is named
-    const z = onGlobe ? loc.zoom() : PLACES[id].size ? 1 : TRIP_ZOOM;
+    const z = onGlobe ? loc.zoom() : PLACE_ZOOM;
     loc.rotateTo(viewFor(PLACES[id], z), undefined, z);
     loc.invalidate();
     return true;
