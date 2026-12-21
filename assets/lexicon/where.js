@@ -8,6 +8,9 @@
   "use strict";
   if (window.LexWhere) return;
 
+  // a place's id on the globe, as globe.js makes it: "Kuala Lumpur" → "kualalumpur"
+  const slug = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+
   // start, label, IANA time zone, lon, lat
   const STOPS = [
     ["", "Prague, Czechia", "Europe/Prague", 14.4378, 50.0755],
@@ -30,7 +33,7 @@
     ["2027-02-27T13:00:00+09:00", "Kanazawa, Japan", "Asia/Tokyo", 136.6256, 36.5613],
     ["2027-03-02T17:00:00+09:00", "Tokyo, Japan", "Asia/Tokyo", 139.6917, 35.6895],
     ["2027-03-06T13:45:00-08:00", "San Francisco, Calif.", "America/Los_Angeles", -122.4194, 37.7749],
-  ].map((s) => ({ t: s[0] ? Date.parse(s[0]) : -Infinity, label: s[1], tz: s[2], name: s[1].split(",")[0], lon: s[3], lat: s[4] }));
+  ].map((s) => { const name = s[1].split(",")[0]; return { t: s[0] ? Date.parse(s[0]) : -Infinity, label: s[1], tz: s[2], name, id: slug(name), lon: s[3], lat: s[4] }; });
 
   let skew = 0;
   try {
@@ -48,6 +51,8 @@
   }
   // every stop reached by `d`, in order
   const been = (d) => { const t = +(d || now()); return STOPS.filter((s) => s.t <= t); };
+  // the trip stop Simon last left, or null. Prague is home, not a trip, so there is none until he has left Athens
+  const last = (d) => { const k = STOPS.indexOf(here(d)); return k >= 2 ? STOPS[k - 1] : null; };
 
-  window.LexWhere = { now, here, been, STOPS };
+  window.LexWhere = { now, here, been, last, STOPS };
 })();

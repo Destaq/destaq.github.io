@@ -14,7 +14,7 @@
   const STORY = [
     ["prague", "Prague", 14.4378, 50.0755, "grew up"],
     ["losangeles", "Los Angeles", -118.2437, 34.0522, "born"],
-    ["ithaca", "Ithaca", -76.5019, 42.444, "school · now"],
+    ["ithaca", "Ithaca", -76.5019, 42.444, "school"],
     ["hongkong", "Hong Kong", 114.1694, 22.3193, "studied abroad"],
     ["sunnyvale", "Sunnyvale", -122.0363, 37.3688, "interned"],
     ["seattle", "Seattle", -122.3321, 47.6062, "interned"],
@@ -33,7 +33,8 @@
     "Hanoi 105.8342 21.0278|Macau 113.5439 22.1987|Manila 120.9842 14.5995|Cebu 123.8854 10.3157|" +
     "Costa Rica -84.2000 10.0000|Belize City -88.1962 17.5046|Roatán -86.5340 16.3240|Cozumel -86.9496 20.5083|" +
     "Costa Maya -87.7095 18.7130";
-  const DEFAULT_ROUTE = "losangeles prague ithaca hongkong sunnyvale seattle ithaca";
+  // "now" stands for wherever Simon is (where.js), so the route always ends there
+  const DEFAULT_ROUTE = "losangeles prague ithaca hongkong sunnyvale seattle now";
 
   const D = Math.PI / 180, TAU = Math.PI * 2;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -56,16 +57,31 @@
   }
   const hash = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
+  // the trip round the world (where.js): where Simon is now and the stop he last left join the story places,
+  // the last trip they replace steps down to the places also visited, and every stop reached is cleared
+  const WH = window.LexWhere, NOW = WH ? WH.here() : null, LAST = WH ? WH.last() : null, BEEN = WH ? WH.been() : [];
+  const NOW_ID = NOW ? NOW.id : null, DOWN = [];
+  if (LAST) {
+    const k = STORY.findIndex((p) => p[4] === "last trip");
+    DOWN.push(STORY[k]); STORY[k] = [LAST.id, LAST.name, LAST.lon, LAST.lat, "last trip"];
+  }
+  if (NOW) {
+    const p = STORY.find((q) => q[0] === NOW.id);
+    if (p) p[4] += " · now"; else STORY.push([NOW.id, NOW.name, NOW.lon, NOW.lat, "now"]);
+  }
+
   const PLACES = {}, ORDER = [], ALIAS = {};
-  function addPlace(id, name, lon, lat, role, story) {
-    PLACES[id] = { id, name, lon, lat, role: role || "", story };
+  // `wide` places get the larger clearing; it never shrinks once given, so the fog does not come back
+  function addPlace(id, name, lon, lat, role, story, wide) {
+    if (PLACES[id]) return;
+    PLACES[id] = { id, name, lon, lat, role: role || "", story, wide: !!(story || wide) };
     ORDER.push(id);
     ALIAS[name.toLowerCase().replace(/[^a-z]/g, "")] = id; // "mlaga": ids built by stripping non-letters
   }
   STORY.forEach((p) => addPlace(p[0], p[1], p[2], p[3], p[4], true));
+  DOWN.forEach((p) => addPlace(p[0], p[1], p[2], p[3], "", false, true));
   ALSO.split("|").forEach((s) => { const m = /^(.+) (-?[\d.]+) (-?[\d.]+)$/.exec(s); addPlace(slug(m[1]), m[1], +m[2], +m[3], "", false); });
-  // the trip round the world: each stop in where.js is cleared from the moment Simon gets there
-  if (window.LexWhere) window.LexWhere.been().forEach((s) => { const id = slug(s.name); if (!PLACES[id]) addPlace(id, s.name, s.lon, s.lat, "", false); });
+  BEEN.forEach((s) => { addPlace(s.id, s.name, s.lon, s.lat, "", false); PLACES[s.id].wide = true; });
   const NP = ORDER.length;
   const resolve = (id) => { if (PLACES[id]) return id; const k = slug(id); return PLACES[k] ? k : ALIAS[k] || ALIAS[String(id || "").toLowerCase().replace(/[^a-z]/g, "")] || null; };
 
@@ -93,14 +109,14 @@
       const p = PLACES[id], v = vec(p.lon, p.lat), r = rng(hash(id)), e = [-Math.sin(p.lon * D), Math.cos(p.lon * D), 0];
       pv.set(v, i * 3); tf.set(e, i * 7);
       tf.set([v[1] * e[2] - v[2] * e[1], v[2] * e[0] - v[0] * e[2], v[0] * e[1] - v[1] * e[0]], i * 7 + 3);
-      const n = p.story ? 7 : 4, L = [0, 0, 1], a0 = r() * TAU;
+      const n = p.wide ? 7 : 4, L = [0, 0, 1], a0 = r() * TAU;
       let m = 1;
       for (let k = 0; k < n; k++) {
         const a = a0 + (k / n) * TAU + (r() - .5) * 1.1, d = .45 + r() * .65, q = .42 + r() * .5;
         L.push(Math.cos(a) * d, Math.sin(a) * d, q); m = Math.max(m, d + q);
       }
-      tf[i * 7 + 6] = Math.sin((p.story ? 6.2 : 3.1) * D) * m;
-      const S = p.story ? 144 : 72, c = document.createElement("canvas"), x = c.getContext("2d"), u = S / 2 / m;
+      tf[i * 7 + 6] = Math.sin((p.wide ? 6.2 : 3.1) * D) * m;
+      const S = p.wide ? 144 : 72, c = document.createElement("canvas"), x = c.getContext("2d"), u = S / 2 / m;
       c.width = c.height = S;
       for (let k = 0; k < L.length; k += 3) x.drawImage(blob, S / 2 + (L[k] - L[k + 2]) * u, S / 2 - (L[k + 1] + L[k + 2]) * u, 2 * L[k + 2] * u, 2 * L[k + 2] * u);
       clr.push(c);
@@ -212,7 +228,7 @@
     G.canvas = canvas; G.active = -1; G.hover = -1; G.sub = ""; G.routeT = 1; G.onPick = null; G.dirty = true;
 
     // the route as one polyline of unit vectors, about 1.2° apart
-    const routeIds = (canvas.getAttribute("data-route") || DEFAULT_ROUTE).split(/[\s,]+/).map(resolve).filter(Boolean);
+    const routeIds = (canvas.getAttribute("data-route") || DEFAULT_ROUTE).split(/[\s,]+/).map((t) => (t === "now" ? NOW_ID : t)).map(resolve).filter(Boolean);
     const route = (() => {
       const pts = [];
       for (let i = 1; i < routeIds.length; i++) {

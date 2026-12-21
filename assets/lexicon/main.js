@@ -62,6 +62,21 @@
     if (narrow.addEventListener) narrow.addEventListener('change', tick);
   })();
 
+  /* ------------------------------------------------------------ the route list: where Simon is now, and the trip stop he last left */
+  (function route() {
+    const W = window.LexWhere;
+    if (!W) return;
+    // the markup holds today's places; a stop is a globe place id plus its name, kept on one line
+    const put = (li, s) => {
+      if (!li || !s) return;
+      li.setAttribute('data-place', s.id);
+      const n = $('.r-n', li);
+      if (n) n.textContent = s.name.replace(/ /g, '\u00a0');
+    };
+    put($('[data-where="now"]'), W.here());
+    put($('[data-where="last"]'), W.last());
+  })();
+
   /* ------------------------------------------------------------ theme */
   const themeBtn = $('#theme'), themeMeta = $('meta[name="theme-color"]');
   const theme = () => (root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
