@@ -1,7 +1,4 @@
-/* Readable experiment: six picks first, then one line per entry that opens in place. Loads after style.css. */
-:root { --draft: #7a35a8; }
-:root[data-theme="dark"] { --draft: #c79be8; }
-.draft { color: var(--draft); }
+/* Home page layout: nine picks first, then one line per entry that opens in place. Loads after style.css. */
 
 /* selected work */
 .pks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px 36px; margin-top: 22px; }
