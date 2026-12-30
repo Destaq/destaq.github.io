@@ -97,3 +97,35 @@ html:not(.js) .tg, html:not(.js) .xall { display: none; }
   .xall { display: none; }
   .entry > .fig:not(.fig--tall):not(.fig--cover):not(.fig--logo) { float: none; width: auto; max-width: none; margin: 10px 0 12px; }
 }
+
+/* the links sit in an even strip between the hero's last rule and the next section */
+.hero { padding-bottom: 12px; }
+#selected { padding-top: 0; }
+
+.pk--one .pk-f { align-items: flex-start; padding: 18px 0 0; }
+.pk--one .pk-f img { width: 38%; height: auto; border-radius: 8px; box-shadow: 0 4px 14px var(--shade); }
+@media (max-width: 860px) { .pks { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; } }
+@media (max-width: 760px) {
+  /* phones: picture beside the words, so nine picks stay a short scroll */
+  .pks { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 4px; }
+  .pk { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 16px; padding: 16px 0; border-top: 1px solid var(--rule-soft); }
+  .pk:first-child { border-top: 0; }
+  .pk-a { display: contents; }
+  .pk-f { grid-row: 1 / 4; aspect-ratio: 1; align-self: start; }
+  .pk-a:focus-visible .pk-h { outline: 2px solid var(--red); outline-offset: 2px; }
+  .pk-h { margin-top: -3px; font-size: 23px; }
+  .pk-g { margin-top: 2px; font-size: 15.5px; line-height: 1.4; }
+  .pk-x { font-size: 14.5px; }
+  .pk-x a { display: inline-block; padding: 9px 0; margin: -9px 0; }
+  .pk--ph .pk-f, .pk--one .pk-f { padding: 12px 0 0; }
+  .pk--ph .pk-f img { flex: none; width: 60%; }
+  .pk--ph .pk-f img + img { display: none; }
+  .pk--one .pk-f img { width: 60%; }
+  .pk--bk .pk-f { padding: 10px; }
+  .pk-f img { object-position: center; }
+}
+
+.pk-x a { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .pk-f img[src*="lingotrack"] { object-position: right; } }
+@media (max-width: 360px) { .pk { grid-template-columns: 84px minmax(0, 1fr); gap: 0 14px; } }
+@media (max-width: 760px) { .pk--card .pk-f { background: #B41414; } .pk--card .pk-f img { object-fit: contain; } }
