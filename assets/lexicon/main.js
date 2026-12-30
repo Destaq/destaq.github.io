@@ -215,11 +215,31 @@
   }));
   $$('.ord [data-o]').forEach((b) => b.addEventListener('click', () => { st.o = b.getAttribute('data-o'); st.userOrd = true; apply(); }));
 
+  /* one line per entry; the head opens the rest of it */
+  function setOpen(r, on) {
+    if (!r.btn) return;
+    r.el.classList.toggle('open', on);
+    r.btn.setAttribute('aria-expanded', String(on));
+  }
+  const xall = $('#xall');
+  recs.forEach((r) => {
+    const b = r.btn = el('button', 'tg');
+    b.type = 'button'; b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', r.hw + ': details');
+    $('.eh', r.el).appendChild(b);
+    b.addEventListener('click', () => setOpen(r, !r.el.classList.contains('open')));
+  });
+  if (xall) xall.addEventListener('click', () => {
+    const on = xall.getAttribute('aria-pressed') !== 'true';
+    xall.setAttribute('aria-pressed', String(on)); xall.textContent = on ? 'Close all' : 'Open all';
+    recs.forEach((r) => setOpen(r, on));
+  });
+
   // any in-page link to an entry that is filtered away brings it back first
   function reveal(id) {
     const r = byId[id];
     if (!r) return false;
     if (r.secret) st.secret = true;
+    setOpen(r, true);
     if (r.el.hidden || r.secret) {
       if (r.secret || (st.f !== 'all' && r.kinds.indexOf(st.f) < 0)) { st.f = 'all'; if (!st.userOrd) st.o = 'az'; }
       apply();
